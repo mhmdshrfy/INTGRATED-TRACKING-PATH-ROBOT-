@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Design And Build an Integrated System For Controlling a Tracking Path Robot</title>
+
+<style>
+  :root{
+    --bg:#0d1117;
+    --card:#161b22;
+    --fg:#e6edf3;
+    --accent:#00C853;
+    --muted:#9ca3af;
+    --danger:#f44336;
+    --warn:#ffb300;
+    --info:#2196f3;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+
+  body{
+    margin:0;
+    min-height:100vh;
+    font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+    color:var(--fg);
+    background:var(--bg);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    text-align:center;
+    position:relative;
+    overflow-x:hidden;
+  }
+
+  /* خلفية متحركة + Grid خفيف */
+  body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    background:
+      radial-gradient(circle at 0% 0%, rgba(0,200,83,0.16), transparent 55%),
+      radial-gradient(circle at 100% 100%, rgba(0,200,83,0.12), transparent 55%),
+      linear-gradient(135deg,#05070a,#05070a);
+    z-index:-3;
+    animation:bgShift 18s ease-in-out infinite alternate;
+  }
+  body::after{
+    content:"";
+    position:fixed;
+    inset:0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+    background-size:40px 40px;
+    opacity:0.06;
+    z-index:-2;
+    animation:gridDrift 30s linear infinite;
+  }
+  @keyframes bgShift{
+    0%{filter:hue-rotate(0deg) brightness(1);}
+    50%{filter:hue-rotate(-10deg) brightness(1.05);}
+    100%{filter:hue-rotate(8deg) brightness(1);}
+  }
+  @keyframes gridDrift{
+    0%{transform:translate3d(0,0,0);}
+    100%{transform:translate3d(-40px,-40px,0);}
+  }
+
+  header{
+    width:100%;
+    padding:14px 0;
+    background:linear-gradient(90deg,#05070a,#111827,#05070a);
+    box-shadow:0 0 18px rgba(0,200,83,0.55);
+    position:sticky;
+    top:0;
+    z-index:20;
+  }
+  header h1{
+    margin:0;
+    color:var(--accent);
+    font-size:1.25rem;
+    text-transform:uppercase;
+    letter-spacing:1.2px;
+    padding:0 10px;
+  }
+
+  .section{
+    margin:18px;
+    padding:18px 20px;
+    background:radial-gradient(circle at top,rgba(0,200,83,0.10),transparent 55%) var(--card);
+    border-radius:16px;
+    box-shadow:0 0 0 1px rgba(0,200,83,0.18),0 0 20px rgba(0,0,0,0.8);
+    width:92%;
+    max-width:980px;
+    position:relative;
+    overflow:hidden;
+  }
+  .section::before{
+    content:"";
+    position:absolute;
+    inset:-40%;
+    background:conic-gradient(from 0deg,rgba(0,200,83,0.12),transparent,rgba(0,200,83,0.06),transparent);
+    opacity:0.3;
+    mix-blend-mode:screen;
+    pointer-events:none;
+    animation:sectionGlow 24s linear infinite;
+  }
+  @keyframes sectionGlow{
+    0%{transform:rotate(0deg);}
+    100%{transform:rotate(360deg);}
+  }
+  .section h2{
+    margin-bottom:8px;
+    font-size:1.15rem;
+    letter-spacing:0.6px;
+  }
+
+  .status{
+    display:flex;
+    justify-content:space-around;
+    gap:10px;
+    flex-wrap:wrap;
+    font-size:0.92rem;
+    margin-bottom:10px;
+  }
+  .status-item{
+    padding:6px 10px;
+    border-radius:999px;
+    background:rgba(15,23,42,0.92);
+    box-shadow:0 0 0 1px rgba(148,163,184,0.25);
+    display:flex;
+    align-items:center;
+    gap:6px;
+  }
+
+  .conn-dot{
+    display:inline-block;
+    width:11px;
+    height:11px;
+    border-radius:50%;
+    background:#555;
+    box-shadow:0 0 6px #000;
+  }
+
+  .controls-row{
+    display:flex;
+    justify-content:center;
+    flex-wrap:wrap;
+    gap:10px;
+    margin-top:6px;
+  }
+
+  button{
+    background:var(--accent);
+    color:#000;
+    border:none;
+    border-radius:999px;
+    padding:9px 18px;
+    font-size:0.95rem;
+    cursor:pointer;
+    transition:transform 0.14s ease,box-shadow 0.14s ease,background 0.14s ease;
+    box-shadow:0 0 0 1px rgba(0,200,83,0.45),0 0 12px rgba(0,200,83,0.45);
+    min-width:110px;
+  }
+  button:hover{
+    background:#03e676;
+    box-shadow:0 0 18px rgba(0,200,83,0.75);
+    transform:translateY(-1px);
+  }
+  button:active{
+    transform:scale(0.97);
+    box-shadow:0 0 8px rgba(0,200,83,0.55);
+  }
+  .btn-stop{
+    background:var(--danger);
+    box-shadow:0 0 0 1px rgba(244,67,54,0.5),0 0 14px rgba(244,67,54,0.65);
+    color:#fff;
+  }
+  .btn-stop:hover{
+    background:#ff5c4f;
+    box-shadow:0 0 18px rgba(244,67,54,0.85);
+  }
+  .btn-safe{
+    background:var(--warn);
+    box-shadow:0 0 0 1px rgba(255,179,0,0.6),0 0 15px rgba(255,179,0,0.75);
+    color:#000;
+  }
+  .btn-safe:hover{
+    background:#ffd54f;
+    box-shadow:0 0 22px rgba(255,179,0,0.9);
+  }
+  .btn-pause{
+    background:#111827;
+    color:var(--accent);
+    box-shadow:0 0 0 1px rgba(0,200,83,0.55),0 0 13px rgba(0,200,83,0.6);
+  }
+  .btn-pause:hover{
+    background:#020617;
+  }
+  .btn-safe.alert{
+    animation:safeBlink 1.2s ease-in-out infinite;
+  }
+  @keyframes safeBlink{
+    0%,100%{transform:translateY(0);box-shadow:0 0 14px rgba(255,193,7,0.85);}
+    50%{transform:translateY(-1px) scale(1.02);box-shadow:0 0 22px rgba(255,213,79,1);}
+  }
+
+  .ai-layout{
+    display:flex;
+    flex-direction:row;
+    gap:18px;
+    align-items:stretch;
+    justify-content:space-between;
+  }
+  .ai-text{
+    flex:2;
+    text-align:left;
+    font-size:0.95rem;
+  }
+  .ai-text p{
+    margin:4px 0;
+  }
+  .ai-label{
+    color:var(--muted);
+    font-size:0.82rem;
+  }
+  .ai-main{
+    font-size:1.02rem;
+    margin-bottom:6px;
+  }
+  .ai-mode{
+    font-weight:600;
+    color:var(--accent);
+  }
+  .ai-alert{
+    margin-top:8px;
+    font-size:0.9rem;
+    padding:6px 10px;
+    border-radius:8px;
+    background:rgba(15,23,42,0.9);
+    box-shadow:0 0 0 1px rgba(148,163,184,0.25);
+  }
+
+  /* Mini-map */
+  .mini-map-wrap{
+    flex:1.2;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .mini-map{
+    position:relative;
+    width:160px;
+    height:64px;
+    border-radius:14px;
+    background:radial-gradient(circle at top,rgba(15,23,42,0.95),rgba(15,23,42,1));
+    box-shadow:0 0 0 1px rgba(148,163,184,0.35),0 0 14px rgba(0,0,0,0.8);
+    overflow:hidden;
+  }
+  .mini-map-track{
+    position:absolute;
+    left:12px;
+    right:12px;
+    top:50%;
+    height:3px;
+    transform:translateY(-50%);
+    background:linear-gradient(90deg,rgba(148,163,184,0.1),rgba(148,163,184,0.7),rgba(148,163,184,0.1));
+  }
+  .mini-map-center{
+    position:absolute;
+    top:50%;
+    left:50%;
+    width:2px;
+    height:10px;
+    background:rgba(148,163,184,0.8);
+    transform:translate(-50%, -50%);
+    opacity:0.8;
+  }
+  .mini-map-dot{
+    position:absolute;
+    top:50%;
+    left:50%;
+    width:14px;
+    height:14px;
+    border-radius:50%;
+    background:var(--accent);
+    box-shadow:0 0 12px rgba(0,200,83,0.9);
+    transform:translate(-50%, -50%);
+    transition:transform 0.12s linear, background 0.12s linear, box-shadow 0.12s linear;
+  }
+  .mini-label{
+    position:absolute;
+    bottom:6px;
+    left:10px;
+    font-size:0.72rem;
+    color:var(--muted);
+  }
+
+  .charts{
+    display:flex;
+    flex-direction:column;
+    gap:18px;
+  }
+  .chart-wrap{
+    position:relative;
+    background:radial-gradient(circle at top,rgba(15,23,42,0.9),rgba(15,23,42,0.96));
+    border-radius:14px;
+    padding:16px 12px 10px 12px;
+    overflow:hidden;
+  }
+  .chart-wrap::before{
+    content:"";
+    position:absolute;
+    inset:-40%;
+    background:radial-gradient(circle at 0% 0%,rgba(0,200,83,0.18),transparent 55%);
+    opacity:0.35;
+    animation:chartWave 14s ease-in-out infinite alternate;
+    pointer-events:none;
+  }
+  @keyframes chartWave{
+    0%{transform:translate3d(0,0,0) scale(1);}
+    100%{transform:translate3d(14px,-10px,0) scale(1.05);}
+  }
+
+  .chart-title{
+    position:absolute;
+    left:14px;
+    top:8px;
+    font-size:0.9rem;
+    color:var(--muted);
+    display:flex;
+    align-items:center;
+    gap:6px;
+    z-index:1;
+  }
+  .chart-title span.icon{
+    font-size:1.05rem;
+  }
+  canvas{
+    width:100%;
+    height:300px !important;
+    position:relative;
+    z-index:1;
+  }
+
+  .overlay{
+    position:absolute;
+    right:10px;
+    top:8px;
+    display:flex;
+    gap:6px;
+    opacity:.9;
+    z-index:2;
+  }
+  .overlay button{
+    background:rgba(0,0,0,.45);
+    color:var(--accent);
+    border:1px solid var(--accent);
+    padding:6px 10px;
+    border-radius:999px;
+    font-size:0.78rem;
+    min-width:0;
+    box-shadow:none;
+  }
+  .overlay button:hover{
+    background:var(--accent);
+    color:#000;
+    box-shadow:0 0 10px var(--accent);
+  }
+
+  .muted{color:var(--muted);}
+  footer{
+    margin:18px;
+    font-size:.88rem;
+    color:var(--muted);
+  }
+
+  /* Pulse لما تتحدث القيم */
+  .pulse{ animation:pulseAnim 0.2s ease-out; }
+  @keyframes pulseAnim{
+    0%{transform:scale(1);text-shadow:0 0 0 rgba(0,200,83,0);}
+    50%{transform:scale(1.06);text-shadow:0 0 10px rgba(0,200,83,0.85);}
+    100%{transform:scale(1);text-shadow:0 0 0 rgba(0,200,83,0);}
+  }
+
+  /* تبويبات للجوال */
+  .mobile-tabs{ display:none; }
+  .mobile-tab-btn{
+    flex:1; padding:8px 0; border:none; border-radius:999px; margin:0 4px; font-size:0.9rem;
+    background:#020617; color:var(--muted); box-shadow:0 0 0 1px rgba(148,163,184,0.3);
+  }
+  .mobile-tab-btn.active{
+    background:#022c22; color:var(--accent); box-shadow:0 0 14px rgba(0,200,83,0.7);
+  }
+  @media (max-width:768px){
+    header h1{font-size:1.02rem;}
+    .section{margin:12px 8px; padding:14px 10px;}
+    .status-item{font-size:0.82rem; padding:5px 9px;}
+    button{padding:8px 14px; font-size:0.9rem; min-width:96px;}
+    canvas{height:250px !important;}
+    .ai-layout{flex-direction:column; gap:10px;}
+    .mobile-tabs{
+      display:flex; position:sticky; top:52px; z-index:19; width:100%;
+      padding:6px 10px 0 10px; background:linear-gradient(to bottom,rgba(5,7,10,0.98),rgba(5,7,10,0.90),transparent); gap:4px;
+    }
+    .tab-section.mobile-hidden{ display:none !important; }
+  }
+
+  /* حالات الأزرار */
+  .btn-on{ filter:brightness(1.05); box-shadow:0 0 18px rgba(0,200,83,0.85) !important; }
+  .btn-safe-on{ box-shadow:0 0 20px rgba(255,179,0,1) !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Design And Build an Integrated System For Controlling a Tracking Path Robot</h1>
+</header>
+
+<div class="mobile-tabs">
+  <button class="mobile-tab-btn active" data-tab="hud">HUD</button>
+  <button class="mobile-tab-btn" data-tab="graphs">Graphs</button>
+</div>
+
+<section class="section tab-section tab-hud" id="section-status">
+  <h2>Robot Status</h2>
+  <div class="status">
+    <div class="status-item">
+      <span>Connection:</span>
+      <span id="conn">Online (SIM)</span>
+      <span id="connDot" class="conn-dot" style="background:#00C853; box-shadow:0 0 10px #00C853;"></span>
+    </div>
+    <div class="status-item">
+      🔋 Battery: <span id="battery">-- V</span>
+    </div>
+    <div class="status-item">
+      ⚡ Speed: <span id="speed">-- cm/s</span>
+    </div>
+    <div class="status-item">
+      📡 Distance: <span id="distance">-- cm</span>
+    </div>
+  </div>
+
+  <div class="controls-row">
+    <button onclick="sendCmd('start'); hapticTap();" id="btnStart">Start</button>
+    <button class="btn-stop" onclick="sendCmd('stop'); hapticTap();" id="btnStop">Stop</button>
+    <button class="btn-safe alert" onclick="sendCmd('safe'); hapticTap();" id="btnSafe">Safe Stop</button>
+    <button class="btn-pause" id="pauseAll" onclick="toggleAll()">⏸ Pause All</button>
+  </div>
+</section>
+
+<section class="section tab-section tab-hud" id="section-ai">
+  <h2>AI Feedback System</h2>
+  <div class="ai-layout">
+    <div class="ai-text">
+      <p class="ai-main"><span class="ai-label">Decision:</span> <span id="decision">Awaiting system decision...</span></p>
+      <p><span class="ai-label">Mode:</span> <span id="modeLabel" class="ai-mode">IDLE</span></p>
+      <p><span class="ai-label">Reason:</span> <span id="reason" class="muted"></span></p>
+      <p><span class="ai-label">PID Status:</span> 🎯 Kp=<span id="kpVal">22.00</span>,
+         Ki=<span id="kiVal">0.000</span>,
+         Kd=<span id="kdVal">8.00</span></p>
+      <div id="aiAlert" class="ai-alert muted">
+        Simulation ready. Press Start to begin.
+      </div>
+    </div>
+
+    <div class="mini-map-wrap">
+      <div class="mini-map">
+        <div class="mini-map-track"></div>
+        <div class="mini-map-center"></div>
+        <div class="mini-map-dot" id="miniMapDot"></div>
+        <div class="mini-label">Mini-map (line offset)</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section tab-section tab-graphs" id="section-graphs">
+  <h2>Performance Analytics</h2>
+  <div class="charts">
+    <div class="chart-wrap">
+      <div class="chart-title">
+        <span class="icon">⚡</span>
+        <span>Speed (cm/s)</span>
+      </div>
+      <div class="overlay">
+        <button id="speedBtn" onclick="toggleOne('speed')">⏸</button>
+      </div>
+      <canvas id="speedChart"></canvas>
+    </div>
+
+    <div class="chart-wrap">
+      <div class="chart-title">
+        <span class="icon">📡</span>
+        <span>Distance (cm)</span>
+      </div>
+      <div class="overlay">
+        <button id="distanceBtn" onclick="toggleOne('distance')">⏸</button>
+      </div>
+      <canvas id="distanceChart"></canvas>
+    </div>
+
+    <div class="chart-wrap">
+      <div class="chart-title">
+        <span class="icon">🎯</span>
+        <span>PID Error</span>
+      </div>
+      <div class="overlay">
+        <button id="errorBtn" onclick="toggleOne('error')">⏸</button>
+      </div>
+      <canvas id="errorChart"></canvas>
+    </div>
+  </div>
+</section>
+
+<footer>© 2025 - Developed by <b>Mohammed Al Mania</b></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+  /* =========================
+     محرك محاكاة داخلي كامل
+     ========================= */
+
+  // حالة التشغيل
+  let simRunning = false;        // تشغيل/إيقاف التحديث
+  let simActive  = false;        // Start/Stop المنطقي
+  let updatingAll = true;        // Pause All
+  const chartRun = { speed: true, distance: true, error: true };
+
+  // متغيرات فيزيائية تقريبية
+  let battery = 8.10;            // V (تبدا عالية وتنزل ببطء)
+  let speed   = 0.0;             // cm/s
+  let distance= 60.0;            // cm (حاجز يقترب أحياناً)
+  let error   = 0.0;             // انحراف الخط (−3..+3)
+  let mode    = "IDLE";
+  let decision= "Awaiting system decision...";
+  let reason  = "";
+
+  // PID ثابتة للعرض فقط (محاكاة)
+  const KP=22.0, KI=0.000, KD=8.0;
+
+  // سرعات مرجعية
+  const SPD_CRUISE=18.0, SPD_CURVE=12.0, SPD_HCURVE=9.0, SPD_SEARCH=6.0;
+
+  // سيناريوهات زمنية (ثابتة لتكرار عرضي جميل)
+  // كل عنصر: [startSec, endSec, type]
+  // types: 'follow','curve','obstacle','lost','search','regain'
+  const script = [
+    [0, 6,   'follow'],
+    [6, 12,  'curve'],
+    [12, 16, 'follow'],
+    [16, 20, 'obstacle'],
+    [20, 24, 'follow'],
+    [24, 28, 'lost'],
+    [28, 33, 'search'],
+    [33, 38, 'regain'],
+    [38, 45, 'curve'],
+    [45, 52, 'follow']
+  ];
+  let t0 = null;       // وقت بدء الدورة
+  let simTimer = null; // مؤقت التحديث
+
+  // UI
+  const els = {
+    battery: document.getElementById('battery'),
+    speed:   document.getElementById('speed'),
+    dist:    document.getElementById('distance'),
+    decision:document.getElementById('decision'),
+    reason:  document.getElementById('reason'),
+    mode:    document.getElementById('modeLabel'),
+    alert:   document.getElementById('aiAlert'),
+    dot:     document.getElementById('miniMapDot'),
+    btnStart:document.getElementById('btnStart'),
+    btnStop: document.getElementById('btnStop'),
+    btnSafe: document.getElementById('btnSafe'),
+  };
+
+  function hapticTap(){ if (navigator.vibrate) navigator.vibrate(60); }
+
+  function pulseElement(id){
+    const el = document.getElementById(id);
+    if(!el) return;
+    el.classList.remove('pulse');
+    void el.offsetWidth;
+    el.classList.add('pulse');
+  }
+
+  // Charts
+  function makeChart(canvasId,label,color){
+    const ctx = document.getElementById(canvasId).getContext('2d');
+    return new Chart(ctx,{
+      type:'line',
+      data:{ labels:[], datasets:[{ label, data:[], borderColor:color, borderWidth:2, tension:0.3, fill:false, pointRadius:0 }] },
+      options:{
+        responsive:true, animation:false,
+        scales:{
+          y:{ beginAtZero:true, grid:{color:'rgba(255,255,255,0.08)'}, ticks:{ color:'#cbd5e1' } },
+          x:{ grid:{color:'rgba(255,255,255,0.05)'}, ticks:{ color:'#94a3b8', maxTicksLimit:10 } }
+        },
+        plugins:{ legend:{ labels:{ color:'#cbd5e1' } } }
+      }
+    });
+  }
+  const charts = {
+    speed:    makeChart('speedChart','Speed (cm/s)','#00C853'),
+    distance: makeChart('distanceChart','Distance (cm)','#03A9F4'),
+    error:    makeChart('errorChart','PID Error','#FF9800')
+  };
+
+  function pushPoint(chart, value){
+    const d = chart.data;
+    const label = new Date().toLocaleTimeString();
+    d.labels.push(label);
+    d.datasets[0].data.push(value);
+    // غطّي كامل المساحة دائماً (60 نقطة ~ دقيقة)
+    if(d.labels.length>60){ d.labels.shift(); d.datasets[0].data.shift(); }
+    chart.update();
+  }
+
+  function toggleAll(){
+    updatingAll = !updatingAll;
+    document.getElementById('pauseAll').innerText = updatingAll ? '⏸ Pause All' : '▶ Resume All';
+  }
+  function toggleOne(key){
+    chartRun[key] = !chartRun[key];
+    document.getElementById(key+'Btn').innerText = chartRun[key] ? '⏸' : '▶';
+  }
+
+  // Mini-map و الـ Mode + الألوان
+  function updateMiniMap(error, speed, distance, state){
+    const dot = els.dot;
+    const absErr = Math.abs(error);
+    const maxErr = 3.0;
+    const clamped = Math.max(-maxErr, Math.min(maxErr, error));
+    const offsetPercent = (clamped / maxErr) * 45; // -45%..45%
+    dot.style.transform = `translate(calc(-50% + ${offsetPercent}%), -50%)`;
+
+    // اللون حسب الحالة
+    let dotColor = "#00C853"; // أخضر (على الخط)
+    let shadow   = "0 0 14px rgba(0,200,83,0.95)";
+    if(state==='curve'){
+      dotColor = "#ffb300"; shadow="0 0 14px rgba(255,179,0,0.95)"; // أصفر
+    }
+    if(state==='lost' || state==='search'){
+      dotColor = "#2196f3"; shadow="0 0 14px rgba(33,150,243,0.95)"; // أزرق
+    }
+    if(state==='obstacle' || state==='safe'){
+      dotColor = "#f44336"; shadow="0 0 14px rgba(244,67,54,0.95)"; // أحمر
+    }
+    dot.style.background = dotColor;
+    dot.style.boxShadow  = shadow;
+  }
+
+  // أزرار (إظهار الحالة البصرية)
+  function setBtnStates(){
+    els.btnStart.classList.toggle('btn-on',  simActive);
+    els.btnStop.classList.toggle('btn-on',  !simActive && simRunning);
+    els.btnSafe.classList.toggle('btn-safe-on', mode.includes('SAFE'));
+  }
+
+  // أوامر (محاكاة REST)
+  function sendCmd(cmd){
+    if(cmd==='start'){
+      simActive = true;
+      if(!simRunning) startSim();
+    }else if(cmd==='stop'){
+      simActive = false;
+    }else if(cmd==='safe'){
+      // Safe stop فوري
+      decision = "SAFE STOP (Command)";
+      reason   = "Manual safe-stop triggered.";
+      mode     = "SAFE STOP (COMMAND)";
+      simActive= false;
+      speed    = Math.max(0, speed - 8); // خفض فوري
+      distance = Math.min(distance, 10); // اعتبر حاجز قريب
+    }
+    setBtnStates();
+  }
+
+  // منطق اختيار السيناريو الحالي
+  function currentPhase(tSec){
+    for(const seg of script){
+      if(tSec >= seg[0] && tSec < seg[1]) return seg[2];
+    }
+    return 'follow';
+  }
+
+  // محرك الزمن
+  function startSim(){
+    simRunning = true;
+    t0 = performance.now();
+    els.decision.innerText = "System initializing...";
+    els.reason.innerText   = "Warming up sensors & PID...";
+    els.mode.innerText     = "IDLE";
+    els.alert.innerText    = "Simulation running. Press Safe Stop to emulate obstacle stop.";
+
+    if(simTimer) clearInterval(simTimer);
+    simTimer = setInterval(tick, 1000); // 1Hz كفاية للعرض والرسوم
+  }
+
+  function stopSim(){
+    simRunning = false;
+    if(simTimer) clearInterval(simTimer);
+    simTimer = null;
+    mode = "IDLE";
+    decision = "Awaiting system decision...";
+    reason = "Simulation stopped.";
+    updateUI();
+  }
+
+  function clamp(n,min,max){ return Math.max(min, Math.min(max,n)); }
+
+  function tick(){
+    if(!simRunning) return;
+
+    const now = performance.now();
+    const tSec = (now - t0)/1000.0;
+
+    // هبوط البطارية البطيء
+    battery = Math.max(6.6, battery - 0.003); // بطيء جداً
+
+    // طور السيناريو
+    const phase = currentPhase(tSec % 52); // تعاد كل 52 ثانية تقريباً
+
+    // منطق سلوك المحاكاة
+    let state = 'follow';
+    if(!simActive){
+      // وقوف تدريجي مع إبقاء اتصال المحاكاة
+      speed -= 3.0;
+      if(speed < 0) speed = 0;
+      decision = "IDLE";
+      reason   = "Waiting for Start command.";
+      mode     = "IDLE";
+      state    = 'idle';
+    } else {
+      if(phase==='follow'){
+        // تتبّع مستقر
+        speed += 2.0; if(speed>SPD_CRUISE) speed=SPD_CRUISE;
+        error += (Math.random()-0.5)*0.12; error = clamp(error,-0.35,0.35);
+        distance += (Math.random()-0.5)*0.8; distance = clamp(distance,20,120);
+
+        decision = "FOLLOW LINE";
+        reason   = "Centered with small error; maintaining cruise speed.";
+        mode     = "FOLLOWING LINE";
+        state    = 'follow';
+      }
+      else if(phase==='curve'){
+        // منعطف واضح
+        speed = clamp(speed-1.0, SPD_CURVE-1, SPD_CURVE+1);
+        const dir = (Math.sin(tSec*0.8) > 0)? 1 : -1;
+        error += dir*0.25 + (Math.random()-0.5)*0.15;
+        error = clamp(error,-2.6,2.6);
+        distance += (Math.random()-0.5)*0.8; distance = clamp(distance,18,110);
+
+        decision = "HANDLE CURVE";
+        reason   = "High deviation detected; reducing speed and correcting path.";
+        mode     = (Math.abs(error)>2.0) ? "CURVE HANDLING (Sharp)" : "CURVE HANDLING";
+        state    = 'curve';
+      }
+      else if(phase==='obstacle'){
+        // حاجز قريب -> Safe Stop
+        distance = Math.max(6, distance - 10); // اقترب بسرعة
+        speed = Math.max(0, speed - 6);        // فرملة سريعة
+        error += (Math.random()-0.5)*0.2; error = clamp(error,-0.8,0.8);
+
+        if(distance <= 12 && speed < 1){
+          decision = "SAFE STOP (OBSTACLE)";
+          reason   = "Object detected ahead within safety range.";
+          mode     = "SAFE STOP (OBSTACLE)";
+          state    = 'safe';
+          simActive= false; // أبقِ متوقف إلى أن يضغط Start مجدداً
+        } else {
+          decision = "EMERGENCY DECEL";
+          reason   = "Obstacle approach detected; braking.";
+          mode     = "BRAKING";
+          state    = 'obstacle';
+        }
+      }
+      else if(phase==='lost'){
+        // فقدان الخط
+        speed = clamp(speed-1.5, SPD_SEARCH-1, SPD_SEARCH+1);
+        error += (Math.random()-0.5)*0.65; error = clamp(error,-3.2,3.2);
+
+        decision = "LINE LOST";
+        reason   = "Low line confidence; switching to SEARCH behavior.";
+        mode     = "SEARCHING LINE";
+        state    = 'lost';
+      }
+      else if(phase==='search'){
+        // بحث عن الخط (تذبذب حول المركز)
+        speed = SPD_SEARCH;
+        const swing = Math.sin(tSec*2.4)*2.4 + (Math.random()-0.5)*0.4;
+        error = clamp(swing, -3.0, 3.0);
+        distance += (Math.random()-0.5)*0.8; distance = clamp(distance,20,100);
+
+        decision = "SEARCH PATTERN";
+        reason   = "Rotational scan to reacquire line.";
+        mode     = "SEARCHING LINE";
+        state    = 'search';
+      }
+      else if(phase==='regain'){
+        // استعادة تدريجية
+        speed = clamp(speed+1.0, SPD_SEARCH, SPD_CURVE);
+        error *= 0.6; // يتلاشى للأصغر
+        distance += (Math.random()-0.5)*0.8; distance = clamp(distance,20,100);
+
+        decision = "REGAIN LINE";
+        reason   = "Line detected; ramping speed and recentering.";
+        mode     = (Math.abs(error)>0.6) ? "CURVE HANDLING" : "FOLLOWING LINE";
+        state    = (Math.abs(error)>0.6) ? "curve" : "follow";
+      }
+    }
+
+    // بطارية منخفضة (عرض فقط هنا، ما نوقف)
+    if(battery <= 6.7 && simActive && state!=='safe'){
+      // نعطي تحذير نصي
+      els.alert.innerText = "Battery low (sim). Consider pit stop soon.";
+    } else {
+      els.alert.innerText = (simActive ? "Simulation running..." : "Simulation ready. Press Start.");
+    }
+
+    // تحديث واجهة
+    updateUI(state);
+
+    // Charts
+    if(updatingAll){
+      if(chartRun.speed)    pushPoint(charts.speed,    Number(speed.toFixed(1)));
+      if(chartRun.distance) pushPoint(charts.distance, Number(distance.toFixed(1)));
+      if(chartRun.error)    pushPoint(charts.error,    Number(error.toFixed(2)));
+    }
+  }
+
+  function updateUI(state='follow'){
+    // Battery
+    const bt = battery.toFixed(2)+" V";
+    if(els.battery.textContent !== bt){ els.battery.textContent = bt; pulseElement('battery'); }
+
+    // Distance
+    const dt = distance.toFixed(1)+" cm";
+    if(els.dist.textContent !== dt){ els.dist.textContent = dt; pulseElement('distance'); }
+
+    // Speed
+    const st = speed.toFixed(1)+" cm/s";
+    if(els.speed.textContent !== st){ els.speed.textContent = st; pulseElement('speed'); }
+
+    // Decision/Reason/Mode
+    els.decision.innerText = decision;
+    els.reason.innerText   = reason;
+    els.mode.innerText     = mode;
+
+    // Mini-map
+    updateMiniMap(error, speed, distance, state);
+
+    // زرّية
+    setBtnStates();
+  }
+
+  // موبايل تبويبات
+  function setupMobileTabs(){
+    const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if(!isMobile) return;
+    const buttons = document.querySelectorAll('.mobile-tab-btn');
+    const hudSections = document.querySelectorAll('.tab-hud');
+    const graphSections = document.querySelectorAll('.tab-graphs');
+    function setTab(tab){
+      buttons.forEach(btn=>{
+        const t = btn.getAttribute('data-tab');
+        btn.classList.toggle('active', t === tab);
+      });
+      if(tab==='hud'){
+        hudSections.forEach(s => s.classList.remove('mobile-hidden'));
+        graphSections.forEach(s => s.classList.add('mobile-hidden'));
+      }else{
+        hudSections.forEach(s => s.classList.add('mobile-hidden'));
+        graphSections.forEach(s => s.classList.remove('mobile-hidden'));
+      }
+    }
+    buttons.forEach(btn=>btn.addEventListener('click', ()=> setTab(btn.getAttribute('data-tab')) ));
+    setTab('hud');
+  }
+
+  document.addEventListener('DOMContentLoaded', ()=>{
+    setupMobileTabs();
+    // قيم ابتدائية للعرض
+    battery=8.10; speed=0; distance=60; error=0;
+    updateUI('idle');
+    // تشغيل تلقائي للمحاكاة (مع بقاء الروبوت منطقيًا على IDLE حتى تضغط Start)
+    startSim();
+  });
+
+  // لإيقاف المحاكاة يدويًا (غير ظاهر بالواجهة)
+  window.__stopSim = stopSim;
+</script>
+</body>
+</html>
